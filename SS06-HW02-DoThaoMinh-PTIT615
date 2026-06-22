@@ -1,0 +1,661 @@
+# BÀI 2: Thực hành Xây dựng Thuật toán Khuyến mãi Phức tạp (Chain-of-thought - CoT)
+
+---
+
+## PHẦN 1: GIẢI THÍCH TẦM QUAN TRỌNG CỦA THỨ TỰ ƯU TIÊN TÍNH TOÁN
+
+### Tại sao thứ tự tính toán cực kỳ quan trọng trong nghiệp vụ tài chính?
+
+| Vấn đề | Hậu quả nếu tính sai thứ tự | Ví dụ cụ thể |
+|--------|----------------------------|--------------|
+| **Thất thoát doanh thu** | Giảm giá chồng chéo không kiểm soát | Áp dụng coupon sau khi đã giảm thành viên → Giảm nhiều hơn dự kiến |
+| **Sai thuế VAT** | Tính thuế trên số tiền sai | Tính VAT trên tiền chưa trừ chiết khấu → Khách hàng phải trả nhiều hơn |
+| **Phí vận chuyển** | Không áp dụng đúng điều kiện miễn phí | Tính phí ship khi đáng lẽ được miễn → Mất khách hàng |
+| **Rủi ro pháp lý** | Vi phạm quy định kế toán | Không tuân thủ thứ tự tính thuế theo luật định |
+| **Lỗi làm tròn** | Sai số tích lũy qua nhiều bước | Dùng double thay vì BigDecimal → Sai lệch tiền tệ |
+
+### Thứ tự đúng phải tuân theo nguyên tắc:
+GIẢM GIÁ SẢN PHẨM (trực tiếp trên từng item)
+↓
+
+ÁP DỤNG COUPON (trên tổng đã giảm giá sản phẩm)
+↓
+
+CHIẾT KHẤU THÀNH VIÊN (trên tổng đã trừ coupon)
+↓
+
+TÍNH PHÍ VẬN CHUYỂN (dựa trên tổng sau chiết khấu)
+↓
+
+TÍNH THUẾ VAT (trên tổng sau tất cả chiết khấu, trước phí ship)
+↓
+
+TỔNG CỘNG = (Tổng sau chiết khấu + VAT) + Phí ship
+
+text
+
+---
+
+## PHẦN 2: NỘI DUNG PROMPT COT
+Bạn là một Chuyên gia Kế toán và Kiến trúc sư phần mềm với 15 năm kinh nghiệm xây dựng hệ thống tính toán tài chính cho các tập đoàn thương mại điện tử. Nhiệm vụ của bạn là thiết kế thuật toán tính tổng tiền đơn hàng với các quy tắc khuyến mãi phức tạp.
+
+QUY TẮC TÍNH TIỀN ĐƠN HÀNG (THEO ĐÚNG THỨ TỰ):
+
+TÍNH TỔNG TIỀN GỐC: Tổng giá gốc của tất cả sản phẩm trong giỏ hàng
+
+GIẢM GIÁ SẢN PHẨM (Product Discount):
+
+Mỗi sản phẩm có thể có giảm giá trực tiếp (% hoặc số tiền)
+
+Áp dụng trên từng sản phẩm riêng lẻ
+
+Tổng sau bước 2 = Tổng tiền gốc - Tổng giảm giá sản phẩm
+
+ÁP DỤNG COUPON (Coupon Code):
+
+Điều kiện: Tổng sau bước 2 >= 500,000 VND
+
+Giảm 10% tổng đơn (tối đa 100,000 VND)
+
+Tổng sau bước 3 = Tổng sau bước 2 - Số tiền coupon
+
+CHIẾT KHẤU THÀNH VIÊN (Loyalty Discount):
+
+Gold: giảm 5%
+
+Platinum: giảm 10%
+
+Áp dụng trên tổng sau bước 3
+
+Tổng sau bước 4 = Tổng sau bước 3 × (1 - loyaltyRate)
+
+TÍNH PHÍ VẬN CHUYỂN (Shipping Fee):
+
+Mặc định: 30,000 VND cho khoảng cách ≤ 10km
+
+Mỗi km tiếp theo: +5,000 VND
+
+MIỄN PHÍ nếu Tổng sau bước 4 > 1,000,000 VND
+
+TÍNH THUẾ VAT:
+
+Thuế suất: 10%
+
+Áp dụng trên Tổng sau bước 4 (KHÔNG tính trên phí ship)
+
+VAT = Tổng sau bước 4 × 10%
+
+TỔNG CỘNG = Tổng sau bước 4 + VAT + Phí vận chuyển
+
+YÊU CẦU PHÂN TÍCH CHI TIẾT (CHAIN-OF-THOUGHT):
+
+GIẢI THÍCH LÝ DO: Tại sao thứ tự này là đúng và nếu thay đổi thứ tự thì hậu quả gì?
+
+LIỆT KÊ CÔNG THỨC: Viết công thức cho từng bước một cách rõ ràng
+
+DRY-RUN BẰNG TAY với test case cụ thể sau:
+
+TEST CASE:
+
+Sản phẩm A: Số lượng 2, giá gốc 400,000 VND/sản phẩm, giảm giá 10% trực tiếp
+
+Sản phẩm B: Số lượng 1, giá gốc 300,000 VND/sản phẩm, không giảm giá
+
+Coupon: Giảm 50,000 VND (yêu cầu đơn hàng tối thiểu 500,000 VND)
+
+Thành viên: Hạng Gold (giảm 5%)
+
+Khoảng cách vận chuyển: 12km
+
+Yêu cầu: Tính toán chi tiết từng bước, hiển thị số tiền cụ thể ở mỗi bước bằng văn bản.
+
+SINH CODE JAVA:
+
+Tạo class OrderCalculator với phương thức calculateTotal(Order order)
+
+Sử dụng BigDecimal cho tất cả phép tính tiền tệ
+
+Sử dụng RoundingMode.HALF_UP để làm tròn
+
+Code có comment tiếng Việt chi tiết
+
+Tạo các class hỗ trợ: Order, OrderItem, Customer, Address
+
+ĐỊNH DẠNG ĐẦU RA:
+
+Phân tích logic và thứ tự ưu tiên
+
+Bảng công thức từng bước
+
+Dry-run chi tiết với test case
+
+Mã nguồn Java hoàn chỉnh
+
+JUnit test cho test case trên
+
+text
+
+---
+
+## PHẦN 3: MINH CHỨNG CHẠY THỰC TẾ - PHẢN HỒI TỪ AI
+
+### 3.1. PHÂN TÍCH THỨ TỰ VÀ LÝ DO
+=== PHÂN TÍCH THỨ TỰ ƯU TIÊN ===
+
+GIẢM GIÁ SẢN PHẨM (Đầu tiên)
+Lý do: Đây là chiết khấu gốc trên từng mặt hàng, phải áp dụng trước khi tính các chiết khấu khác
+Nếu sai: Coupon và loyalty sẽ được tính trên giá gốc → thiệt hại cho doanh nghiệp
+
+COUPON (Thứ hai)
+Lý do: Coupon thường có điều kiện về tổng đơn sau giảm giá sản phẩm
+Nếu sai: Khách hàng có thể dùng coupon không đủ điều kiện → thất thoát
+
+CHIẾT KHẤU THÀNH VIÊN (Thứ ba)
+Lý do: Chiết khấu thành viên là ưu đãi cuối cùng trên tổng đã giảm
+Nếu sai: Chiết khấu chồng chéo với coupon → giảm quá mức
+
+PHÍ VẬN CHUYỂN (Thứ tư)
+Lý do: Dựa trên tổng đơn sau tất cả chiết khấu để xét miễn phí ship
+Nếu sai: Tính ship khi đáng lẽ được miễn → khách hàng bị tính thiệt
+
+THUẾ VAT (Thứ năm)
+Lý do: Thuế tính trên giá trị thực tế của hàng hóa (sau chiết khấu, trước phí ship)
+Nếu sai: Tính thuế sai → vi phạm pháp luật và sai lệch tài chính
+
+TỔNG CỘNG (Cuối cùng)
+Lý do: Cộng tất cả thành phần đã tính
+
+text
+
+### 3.2. BẢNG CÔNG THỨC TỪNG BƯỚC
+
+| Bước | Tên | Công thức |
+|------|-----|-----------|
+| 1 | Tổng tiền gốc | Σ(Giá × Số lượng) |
+| 2 | Giảm giá sản phẩm | Σ(Giá × Số lượng × %Giảm) |
+| 3 | Tổng sau giảm SP | Tổng gốc - Giảm giá SP |
+| 4 | Coupon | Nếu Tổng sau giảm SP ≥ 500.000: min(50.000, Tổng sau giảm SP × 10%) |
+| 5 | Tổng sau coupon | Tổng sau giảm SP - Coupon |
+| 6 | Chiết khấu thành viên | Tổng sau coupon × 5% (Gold) |
+| 7 | Tổng sau chiết khấu | Tổng sau coupon - Chiết khấu thành viên |
+| 8 | Phí vận chuyển | Nếu Tổng sau chiết khấu > 1.000.000: 0; Ngược lại: 30.000 + (km - 10) × 5.000 |
+| 9 | VAT | Tổng sau chiết khấu × 10% |
+| 10 | Tổng cộng | Tổng sau chiết khấu + VAT + Phí ship |
+
+### 3.3. DRY-RUN CHI TIẾT
+=== DRY-RUN VỚI TEST CASE ===
+
+INPUT:
+
+Sản phẩm A: 2 × 400,000 = 800,000 VND (giảm 10%)
+
+Sản phẩm B: 1 × 300,000 = 300,000 VND (không giảm)
+
+Coupon: 50,000 VND (tối thiểu 500,000 VND)
+
+Thành viên: Gold (5%)
+
+Khoảng cách: 12km
+
+=== BƯỚC 1: TỔNG TIỀN GỐC ===
+Sản phẩm A: 2 × 400,000 = 800,000 VND
+Sản phẩm B: 1 × 300,000 = 300,000 VND
+Tổng gốc = 800,000 + 300,000 = 1,100,000 VND
+
+=== BƯỚC 2: GIẢM GIÁ SẢN PHẨM ===
+Sản phẩm A: 800,000 × 10% = 80,000 VND
+Sản phẩm B: 0 VND
+Tổng giảm giá SP = 80,000 VND
+
+=== BƯỚC 3: TỔNG SAU GIẢM GIÁ SẢN PHẨM ===
+= 1,100,000 - 80,000 = 1,020,000 VND
+
+=== BƯỚC 4: ÁP DỤNG COUPON ===
+Điều kiện: 1,020,000 >= 500,000 VND → ĐẠT
+Giảm coupon: 50,000 VND
+Tổng sau coupon = 1,020,000 - 50,000 = 970,000 VND
+
+=== BƯỚC 5: CHIẾT KHẤU THÀNH VIÊN ===
+Hạng Gold: 5%
+Chiết khấu = 970,000 × 5% = 48,500 VND
+Tổng sau chiết khấu = 970,000 - 48,500 = 921,500 VND
+
+=== BƯỚC 6: PHÍ VẬN CHUYỂN ===
+Kiểm tra miễn phí: 921,500 > 1,000,000 → KHÔNG
+Khoảng cách 12km (2km vượt)
+Phí ship = 30,000 + 2 × 5,000 = 40,000 VND
+
+=== BƯỚC 7: THUẾ VAT ===
+VAT = 921,500 × 10% = 92,150 VND
+
+=== BƯỚC 8: TỔNG CỘNG ===
+Tổng = 921,500 + 92,150 + 40,000 = 1,053,650 VND
+
+=== KẾT QUẢ CUỐI CÙNG ===
+Khách hàng phải trả: 1,053,650 VND
+
+=== KIỂM TRA CHÉO ===
+
+Tổng gốc: 1,100,000
+
+Tổng chiết khấu: 80,000 + 50,000 + 48,500 = 178,500
+
+VAT: 92,150
+
+Phí ship: 40,000
+
+Tổng: 1,100,000 - 178,500 + 92,150 + 40,000 = 1,053,650 ✓
+
+text
+
+### 3.4. MÃ NGUỒN JAVA - ORDERCALCULATOR
+
+```java
+package com.speedycart.service;
+
+import com.speedycart.model.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class OrderCalculator {
+
+    private static final BigDecimal COUPON_MIN_ORDER = new BigDecimal("500000");
+    private static final BigDecimal COUPON_MAX_DISCOUNT = new BigDecimal("100000");
+    private static final BigDecimal COUPON_RATE = new BigDecimal("0.10");
+    private static final BigDecimal GOLD_DISCOUNT = new BigDecimal("0.05");
+    private static final BigDecimal PLATINUM_DISCOUNT = new BigDecimal("0.10");
+    private static final BigDecimal VAT_RATE = new BigDecimal("0.10");
+    private static final BigDecimal FREE_SHIPPING_THRESHOLD = new BigDecimal("1000000");
+    private static final BigDecimal BASE_SHIPPING_FEE = new BigDecimal("30000");
+    private static final BigDecimal EXTRA_SHIPPING_PER_KM = new BigDecimal("5000");
+    private static final int BASE_SHIPPING_KM = 10;
+
+    public CalculationResult calculateTotal(Order order) {
+        log.info("=== BẮT ĐẦU TÍNH TOÁN ĐƠN HÀNG ===");
+        log.info("Order ID: {}", order.getId());
+
+        // Bước 1: Tính tổng tiền gốc
+        BigDecimal subtotal = calculateSubtotal(order);
+        log.info("Bước 1 - Tổng tiền gốc: {} VND", subtotal);
+
+        // Bước 2: Áp dụng giảm giá sản phẩm
+        BigDecimal productDiscount = calculateProductDiscount(order);
+        log.info("Bước 2 - Giảm giá sản phẩm: {} VND", productDiscount);
+        BigDecimal afterProductDiscount = subtotal.subtract(productDiscount);
+        log.info("Bước 3 - Sau giảm giá sản phẩm: {} VND", afterProductDiscount);
+
+        // Bước 3: Áp dụng coupon
+        BigDecimal couponDiscount = calculateCouponDiscount(order, afterProductDiscount);
+        log.info("Bước 4 - Giảm coupon: {} VND", couponDiscount);
+        BigDecimal afterCoupon = afterProductDiscount.subtract(couponDiscount);
+        log.info("Bước 5 - Sau coupon: {} VND", afterCoupon);
+
+        // Bước 4: Áp dụng chiết khấu thành viên
+        BigDecimal loyaltyDiscount = calculateLoyaltyDiscount(order, afterCoupon);
+        log.info("Bước 6 - Chiết khấu thành viên: {} VND", loyaltyDiscount);
+        BigDecimal afterDiscount = afterCoupon.subtract(loyaltyDiscount);
+        log.info("Bước 7 - Sau chiết khấu thành viên: {} VND", afterDiscount);
+
+        // Bước 5: Tính phí vận chuyển
+        BigDecimal shippingFee = calculateShippingFee(order, afterDiscount);
+        log.info("Bước 8 - Phí vận chuyển: {} VND", shippingFee);
+
+        // Bước 6: Tính VAT
+        BigDecimal vat = calculateVAT(afterDiscount);
+        log.info("Bước 9 - VAT (10%): {} VND", vat);
+
+        // Bước 7: Tổng cộng
+        BigDecimal grandTotal = afterDiscount.add(vat).add(shippingFee);
+        log.info("Bước 10 - TỔNG CỘNG: {} VND", grandTotal);
+
+        return CalculationResult.builder()
+            .subtotal(subtotal)
+            .productDiscount(productDiscount)
+            .afterProductDiscount(afterProductDiscount)
+            .couponDiscount(couponDiscount)
+            .afterCoupon(afterCoupon)
+            .loyaltyDiscount(loyaltyDiscount)
+            .afterDiscount(afterDiscount)
+            .shippingFee(shippingFee)
+            .vat(vat)
+            .grandTotal(grandTotal)
+            .build();
+    }
+
+    private BigDecimal calculateSubtotal(Order order) {
+        return order.getItems().stream()
+            .map(item -> item.getPrice().multiply(new BigDecimal(item.getQuantity())))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal calculateProductDiscount(Order order) {
+        return order.getItems().stream()
+            .map(item -> {
+                BigDecimal itemTotal = item.getPrice().multiply(new BigDecimal(item.getQuantity()));
+                BigDecimal discountRate = item.getDiscountRate() != null ? item.getDiscountRate() : BigDecimal.ZERO;
+                return itemTotal.multiply(discountRate);
+            })
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(0, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateCouponDiscount(Order order, BigDecimal afterProductDiscount) {
+        if (order.getCoupon() == null) {
+            return BigDecimal.ZERO;
+        }
+
+        // Kiểm tra điều kiện tối thiểu
+        if (afterProductDiscount.compareTo(COUPON_MIN_ORDER) < 0) {
+            log.info("Không đủ điều kiện coupon (cần >= {})", COUPON_MIN_ORDER);
+            return BigDecimal.ZERO;
+        }
+
+        BigDecimal maxDiscount = order.getCoupon().getMaxDiscount();
+        if (maxDiscount == null) {
+            maxDiscount = COUPON_MAX_DISCOUNT;
+        }
+
+        // Tính giảm giá theo tỷ lệ
+        BigDecimal discountByRate = afterProductDiscount.multiply(order.getCoupon().getRate());
+        
+        // Lấy giá trị nhỏ hơn giữa tỷ lệ và max
+        BigDecimal discount = discountByRate.min(maxDiscount);
+        return discount.setScale(0, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateLoyaltyDiscount(Order order, BigDecimal afterCoupon) {
+        if (order.getCustomer().getMembership() == null) {
+            return BigDecimal.ZERO;
+        }
+
+        BigDecimal rate;
+        switch (order.getCustomer().getMembership()) {
+            case GOLD:
+                rate = GOLD_DISCOUNT;
+                break;
+            case PLATINUM:
+                rate = PLATINUM_DISCOUNT;
+                break;
+            default:
+                return BigDecimal.ZERO;
+        }
+
+        return afterCoupon.multiply(rate).setScale(0, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal calculateShippingFee(Order order, BigDecimal afterDiscount) {
+        // Miễn phí nếu tổng đơn > 1,000,000 VND
+        if (afterDiscount.compareTo(FREE_SHIPPING_THRESHOLD) > 0) {
+            log.info("Đơn hàng đạt điều kiện miễn phí vận chuyển");
+            return BigDecimal.ZERO;
+        }
+
+        int distanceKm = order.getDeliveryAddress().getDistanceKm();
+        if (distanceKm <= BASE_SHIPPING_KM) {
+            return BASE_SHIPPING_FEE;
+        }
+
+        BigDecimal extraKm = new BigDecimal(distanceKm - BASE_SHIPPING_KM);
+        BigDecimal extraFee = extraKm.multiply(EXTRA_SHIPPING_PER_KM);
+        return BASE_SHIPPING_FEE.add(extraFee);
+    }
+
+    private BigDecimal calculateVAT(BigDecimal afterDiscount) {
+        return afterDiscount.multiply(VAT_RATE).setScale(0, RoundingMode.HALF_UP);
+    }
+}
+
+// ==========================================
+// MODEL CLASSES
+// ==========================================
+
+package com.speedycart.model;
+
+import lombok.Builder;
+import lombok.Data;
+import java.math.BigDecimal;
+import java.util.List;
+
+@Data
+@Builder
+public class Order {
+    private String id;
+    private List<OrderItem> items;
+    private Coupon coupon;
+    private Customer customer;
+    private DeliveryAddress deliveryAddress;
+}
+
+@Data
+@Builder
+public class OrderItem {
+    private String productId;
+    private String productName;
+    private BigDecimal price;
+    private int quantity;
+    private BigDecimal discountRate; // 0.1 = 10%
+}
+
+@Data
+@Builder
+public class Coupon {
+    private String code;
+    private BigDecimal rate; // 0.1 = 10%
+    private BigDecimal maxDiscount;
+    private BigDecimal minOrderValue;
+}
+
+@Data
+@Builder
+public class Customer {
+    private String id;
+    private String name;
+    private Membership membership;
+}
+
+public enum Membership {
+    STANDARD, GOLD, PLATINUM
+}
+
+@Data
+@Builder
+public class DeliveryAddress {
+    private String address;
+    private int distanceKm; // Khoảng cách từ kho đến địa chỉ
+}
+
+// ==========================================
+// CALCULATION RESULT DTO
+// ==========================================
+
+package com.speedycart.dto;
+
+import lombok.Builder;
+import lombok.Data;
+import java.math.BigDecimal;
+
+@Data
+@Builder
+public class CalculationResult {
+    private BigDecimal subtotal;
+    private BigDecimal productDiscount;
+    private BigDecimal afterProductDiscount;
+    private BigDecimal couponDiscount;
+    private BigDecimal afterCoupon;
+    private BigDecimal loyaltyDiscount;
+    private BigDecimal afterDiscount;
+    private BigDecimal shippingFee;
+    private BigDecimal vat;
+    private BigDecimal grandTotal;
+
+    public String getSummary() {
+        return String.format("""
+            === TÓM TẮT TÍNH TOÁN ===
+            Tổng tiền gốc:          %,.0f VND
+            Giảm giá sản phẩm:      -%,.0f VND
+            Sau giảm giá SP:        %,.0f VND
+            Giảm coupon:            -%,.0f VND
+            Sau coupon:             %,.0f VND
+            Chiết khấu thành viên:  -%,.0f VND
+            Sau chiết khấu:         %,.0f VND
+            Phí vận chuyển:         +%,.0f VND
+            VAT (10%%):             +%,.0f VND
+            =================================
+            TỔNG CỘNG:              %,.0f VND
+            """,
+            subtotal, productDiscount, afterProductDiscount,
+            couponDiscount, afterCoupon, loyaltyDiscount,
+            afterDiscount, shippingFee, vat, grandTotal);
+    }
+}
+JUNIT TEST
+package com.speedycart.service;
+
+import com.speedycart.dto.CalculationResult;
+import com.speedycart.model.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@DisplayName("Kiểm thử OrderCalculator - Tính tiền đơn hàng")
+class OrderCalculatorTest {
+
+    private OrderCalculator calculator;
+    private Order order;
+
+    @BeforeEach
+    void setUp() {
+        calculator = new OrderCalculator();
+
+        // Tạo dữ liệu test
+        OrderItem itemA = OrderItem.builder()
+            .productId("P001")
+            .productName("Sản phẩm A")
+            .price(new BigDecimal("400000"))
+            .quantity(2)
+            .discountRate(new BigDecimal("0.10"))
+            .build();
+
+        OrderItem itemB = OrderItem.builder()
+            .productId("P002")
+            .productName("Sản phẩm B")
+            .price(new BigDecimal("300000"))
+            .quantity(1)
+            .discountRate(BigDecimal.ZERO)
+            .build();
+
+        Coupon coupon = Coupon.builder()
+            .code("SUMMER50")
+            .rate(new BigDecimal("0.10"))
+            .maxDiscount(new BigDecimal("50000"))
+            .build();
+
+        Customer customer = Customer.builder()
+            .id("C001")
+            .name("Nguyen Van A")
+            .membership(Membership.GOLD)
+            .build();
+
+        DeliveryAddress address = DeliveryAddress.builder()
+            .address("123 Nguyen Trai, Hanoi")
+            .distanceKm(12)
+            .build();
+
+        order = Order.builder()
+            .id("ORD001")
+            .items(Arrays.asList(itemA, itemB))
+            .coupon(coupon)
+            .customer(customer)
+            .deliveryAddress(address)
+            .build();
+    }
+
+    @Test
+    @DisplayName("TC001: Tính tổng đơn hàng với test case mẫu")
+    void calculateTotal_WithTestCases_ShouldMatchExpected() {
+        // Act
+        CalculationResult result = calculator.calculateTotal(order);
+
+        // Assert - Kiểm tra từng bước
+        assertEquals(new BigDecimal("1100000"), result.getSubtotal());
+        assertEquals(new BigDecimal("80000"), result.getProductDiscount());
+        assertEquals(new BigDecimal("1020000"), result.getAfterProductDiscount());
+        assertEquals(new BigDecimal("50000"), result.getCouponDiscount());
+        assertEquals(new BigDecimal("970000"), result.getAfterCoupon());
+        assertEquals(new BigDecimal("48500"), result.getLoyaltyDiscount());
+        assertEquals(new BigDecimal("921500"), result.getAfterDiscount());
+        assertEquals(new BigDecimal("40000"), result.getShippingFee());
+        assertEquals(new BigDecimal("92150"), result.getVat());
+        assertEquals(new BigDecimal("1053650"), result.getGrandTotal());
+
+        // In kết quả để kiểm tra
+        System.out.println(result.getSummary());
+    }
+
+    @Test
+    @DisplayName("TC002: Đơn hàng đạt điều kiện miễn phí vận chuyển")
+    void calculateTotal_WithFreeShipping_ShouldNotChargeShipping() {
+        // Tạo đơn hàng có tổng > 1.000.000
+        OrderItem expensiveItem = OrderItem.builder()
+            .productId("P003")
+            .productName("Sản phẩm X")
+            .price(new BigDecimal("1500000"))
+            .quantity(1)
+            .discountRate(BigDecimal.ZERO)
+            .build();
+
+        order.setItems(Arrays.asList(expensiveItem));
+
+        CalculationResult result = calculator.calculateTotal(order);
+        
+        // Kiểm tra phí ship = 0
+        assertEquals(BigDecimal.ZERO, result.getShippingFee());
+    }
+
+    @Test
+    @DisplayName("TC003: Không đủ điều kiện coupon")
+    void calculateTotal_WithInvalidCoupon_ShouldSkipCoupon() {
+        // Tạo đơn hàng nhỏ
+        OrderItem smallItem = OrderItem.builder()
+            .productId("P004")
+            .productName("Sản phẩm S")
+            .price(new BigDecimal("200000"))
+            .quantity(1)
+            .discountRate(BigDecimal.ZERO)
+            .build();
+
+        order.setItems(Arrays.asList(smallItem));
+        order.getCoupon().setRate(new BigDecimal("0.10"));
+        order.getCoupon().setMaxDiscount(new BigDecimal("50000"));
+
+        CalculationResult result = calculator.calculateTotal(order);
+        
+        // Coupon không được áp dụng vì không đủ 500.000
+        assertEquals(BigDecimal.ZERO, result.getCouponDiscount());
+    }
+
+    @Test
+    @DisplayName("TC004: Khách hàng Platinum - Chiết khấu cao hơn")
+    void calculateTotal_WithPlatinumMember_ShouldApplyHigherDiscount() {
+        // Đổi thành Platinum
+        order.getCustomer().setMembership(Membership.PLATINUM);
+
+        CalculationResult result = calculator.calculateTotal(order);
+        
+        // Kiểm tra chiết khấu thành viên 10%
+        // Tổng sau coupon = 970.000, 10% = 97.000
+        assertEquals(new BigDecimal("97000"), result.getLoyaltyDiscount());
+    }
+}

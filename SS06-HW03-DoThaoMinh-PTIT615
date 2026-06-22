@@ -1,0 +1,427 @@
+# BÀI 3: Thực hành Refactor & Nâng cấp Giao dịch (Refinement Process - Robustness & Logging)
+
+---
+
+## PHẦN 1: PHÂN TÍCH LỖ HỔNG CỦA MÃ NGUỒN BAN ĐẦU
+
+### Các vấn đề nghiêm trọng:
+
+| STT | Vấn đề | Mô tả | Rủi ro |
+|-----|--------|-------|--------|
+| 1 | **Không có Transaction** | Không có `@Transactional`, mỗi lệnh save được thực thi riêng lẻ | Nếu thanh toán thất bại, kho đã bị trừ → Mất hàng, không rollback |
+| 2 | **Không kiểm tra null** | `product.orElse(null)` không kiểm tra null | NullPointerException khi sản phẩm không tồn tại |
+| 3 | **Không kiểm tra tồn kho** | Không kiểm tra `stock >= quantity` | Cho phép bán hàng vượt tồn kho → Bán hàng ảo |
+| 4 | **Không bắt lỗi Payment** | Gọi `paymentGateway.charge()` không try-catch | Exception không được xử lý, dữ liệu mất nhất quán |
+| 5 | **Không Logging** | Không có log thông tin giao dịch | Không debug được khi có lỗi |
+| 6 | **Không kiểm tra Order** | Không kiểm tra `order` null hoặc `items` rỗng | NullPointerException, xử lý sai |
+
+---
+
+## PHẦN 2: NỘI DUNG 3 VÒNG PROMPT
+
+### VÒNG 1: TĂNG CƯỜNG ROBUSTNESS
+Bạn là Senior Developer chuyên về hệ thống thương mại điện tử. Tôi có đoạn code OrderPlacementService cần cải thiện độ tin cậy (Robustness).
+
+MÃ NGUỒN HIỆN TẠI:
+
+java
+public class OrderPlacementService {
+    private InventoryRepository inventoryRepository;
+    private PaymentGateway paymentGateway;
+    private OrderRepository orderRepository;
+
+    public void placeOrder(Order order) {
+        for (OrderItem item : order.getItems()) {
+            Product product = inventoryRepository.findById(item.getProductId()).orElse(null);
+            product.setStock(product.getStock() - item.getQuantity());
+            inventoryRepository.save(product);
+        }
+        paymentGateway.charge(order.getCustomerId(), order.getTotalAmount());
+        orderRepository.save(order);
+    }
+}
+YÊU CẦU VÒNG 1 - ROBUSTNESS:
+
+Kiểm tra order null, items null hoặc rỗng → ném IllegalArgumentException
+
+Kiểm tra từng sản phẩm: nếu không tìm thấy → ném ProductNotFoundException
+
+Kiểm tra tồn kho: nếu stock < quantity → ném OutOfStockException
+
+Bắt lỗi thanh toán: nếu charge() thất bại → ném PaymentFailedException
+
+Tạo các Custom Exception tương ứng
+
+Sử dụng log.info() để ghi từng bước
+
+text
+
+### VÒNG 2: MAINTAINABILITY & CLEAN CODE
+YÊU CẦU VÒNG 2 - MAINTAINABILITY:
+
+Thêm @Service, @Slf4j (Lombok), @RequiredArgsConstructor
+
+Thêm @Transactional(rollbackFor = Exception.class) để đảm bảo ACID
+
+Tách logic validation thành method riêng: validateOrder(), validateInventory()
+
+Tách logic trừ kho thành method: deductInventory()
+
+Sử dụng Optional để xử lý sản phẩm an toàn
+
+Log chi tiết từng bước ở cấp độ INFO và ERROR
+
+Code phải sạch, dễ đọc, dễ bảo trì
+
+text
+
+### VÒNG 3: CONTEXT-SPECIFIC TUNING & TESTING
+YÊU CẦU VÒNG 3 - PRODUCTION READY:
+
+Thay đổi kiểu trả về từ void thành OrderPlacementResult
+
+OrderPlacementResult chứa: success, orderId, message, timestamp
+
+Sinh orderId (UUID) và lưu vào kết quả
+
+Viết JUnit 5 Test với Mockito cho các kịch bản:
+
+TC01: Đặt hàng thành công
+
+TC02: Thanh toán thất bại → rollback kho
+
+TC03: Sản phẩm hết hàng → ném OutOfStockException
+
+TC04: Sản phẩm không tồn tại → ném ProductNotFoundException
+
+TC05: Order null → ném IllegalArgumentException
+
+text
+
+---
+
+## PHẦN 3: MÃ NGUỒN TỐI ƯU HOÀN CHỈNH
+
+### 3.1. CUSTOM EXCEPTION CLASSES
+
+```java
+package com.speedycart.exception;
+
+public class OrderPlacementException extends RuntimeException {
+    public OrderPlacementException(String message) { super(message); }
+    public OrderPlacementException(String message, Throwable cause) { super(message, cause); }
+}
+
+public class ProductNotFoundException extends OrderPlacementException {
+    public ProductNotFoundException(String productId) {
+        super("Không tìm thấy sản phẩm với ID: " + productId);
+    }
+}
+
+public class OutOfStockException extends OrderPlacementException {
+    public OutOfStockException(String productId, int stock, int requested) {
+        super(String.format("Sản phẩm %s hết hàng. Tồn kho: %d, Yêu cầu: %d", 
+            productId, stock, requested));
+    }
+}
+
+public class PaymentFailedException extends OrderPlacementException {
+    public PaymentFailedException(String orderId, String reason) {
+        super(String.format("Thanh toán thất bại cho đơn hàng %s: %s", orderId, reason));
+    }
+}
+3.2. ORDER PLACEMENT RESULT DTO
+java
+package com.speedycart.dto;
+
+import lombok.Builder;
+import lombok.Data;
+import java.time.LocalDateTime;
+
+@Data
+@Builder
+public class OrderPlacementResult {
+    private boolean success;
+    private String orderId;
+    private String message;
+    private LocalDateTime timestamp;
+    private String transactionId;
+
+    public static OrderPlacementResult success(String orderId, String transactionId) {
+        return OrderPlacementResult.builder()
+            .success(true)
+            .orderId(orderId)
+            .message("Đặt hàng thành công")
+            .timestamp(LocalDateTime.now())
+            .transactionId(transactionId)
+            .build();
+    }
+
+    public static OrderPlacementResult failure(String orderId, String errorMessage) {
+        return OrderPlacementResult.builder()
+            .success(false)
+            .orderId(orderId)
+            .message("Đặt hàng thất bại: " + errorMessage)
+            .timestamp(LocalDateTime.now())
+            .build();
+    }
+}
+3.3. ORDER PLACEMENT SERVICE HOÀN CHỈNH
+java
+package com.speedycart.service;
+
+import com.speedycart.dto.OrderPlacementResult;
+import com.speedycart.entity.Order;
+import com.speedycart.entity.OrderItem;
+import com.speedycart.entity.Product;
+import com.speedycart.exception.OutOfStockException;
+import com.speedycart.exception.PaymentFailedException;
+import com.speedycart.exception.ProductNotFoundException;
+import com.speedycart.repository.InventoryRepository;
+import com.speedycart.repository.OrderRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class OrderPlacementService {
+
+    private final InventoryRepository inventoryRepository;
+    private final PaymentGateway paymentGateway;
+    private final OrderRepository orderRepository;
+
+    @Transactional(rollbackFor = Exception.class)
+    public OrderPlacementResult placeOrder(Order order) {
+        String orderId = UUID.randomUUID().toString();
+        log.info("=== BẮT ĐẦU XỬ LÝ ĐƠN HÀNG ===");
+        log.info("Order ID: {}", orderId);
+
+        try {
+            // Bước 1: Validate order
+            validateOrder(order);
+            log.info("Order hợp lệ");
+
+            // Bước 2: Validate và trừ kho
+            deductInventory(order);
+            log.info("Đã trừ kho thành công");
+
+            // Bước 3: Thanh toán
+            String transactionId = processPayment(order);
+            log.info("Thanh toán thành công. Transaction ID: {}", transactionId);
+
+            // Bước 4: Lưu đơn hàng
+            order.setId(orderId);
+            order.setStatus("PAID");
+            orderRepository.save(order);
+            log.info("Đã lưu đơn hàng");
+
+            log.info("=== ĐẶT HÀNG THÀNH CÔNG ===");
+            return OrderPlacementResult.success(orderId, transactionId);
+
+        } catch (Exception e) {
+            log.error("Đặt hàng thất bại: {}", e.getMessage(), e);
+            return OrderPlacementResult.failure(orderId, e.getMessage());
+        }
+    }
+
+    private void validateOrder(Order order) {
+        if (order == null) {
+            throw new IllegalArgumentException("Order không được null");
+        }
+        if (order.getItems() == null || order.getItems().isEmpty()) {
+            throw new IllegalArgumentException("Order phải có ít nhất 1 sản phẩm");
+        }
+        if (order.getCustomerId() == null || order.getCustomerId().isEmpty()) {
+            throw new IllegalArgumentException("Customer ID không được null hoặc rỗng");
+        }
+        if (order.getTotalAmount() == null || order.getTotalAmount().signum() <= 0) {
+            throw new IllegalArgumentException("Tổng tiền phải lớn hơn 0");
+        }
+    }
+
+    private void deductInventory(Order order) {
+        for (OrderItem item : order.getItems()) {
+            Product product = inventoryRepository.findById(item.getProductId())
+                .orElseThrow(() -> new ProductNotFoundException(item.getProductId()));
+
+            log.info("Sản phẩm: {}, Tồn kho: {}, Yêu cầu: {}", 
+                product.getName(), product.getStock(), item.getQuantity());
+
+            if (product.getStock() < item.getQuantity()) {
+                throw new OutOfStockException(
+                    item.getProductId(), 
+                    product.getStock(), 
+                    item.getQuantity()
+                );
+            }
+
+            product.setStock(product.getStock() - item.getQuantity());
+            inventoryRepository.save(product);
+            log.info("Đã trừ kho: {} (còn {})", product.getName(), product.getStock());
+        }
+    }
+
+    private String processPayment(Order order) {
+        try {
+            String transactionId = paymentGateway.charge(
+                order.getCustomerId(), 
+                order.getTotalAmount()
+            );
+            return transactionId;
+        } catch (Exception e) {
+            log.error("Lỗi thanh toán: {}", e.getMessage());
+            throw new PaymentFailedException(order.getId(), e.getMessage());
+        }
+    }
+}
+3.4. JUNIT TEST VỚI MOCKITO
+java
+package com.speedycart.service;
+
+import com.speedycart.dto.OrderPlacementResult;
+import com.speedycart.entity.Order;
+import com.speedycart.entity.OrderItem;
+import com.speedycart.entity.Product;
+import com.speedycart.exception.OutOfStockException;
+import com.speedycart.exception.ProductNotFoundException;
+import com.speedycart.repository.InventoryRepository;
+import com.speedycart.repository.OrderRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("Kiểm thử OrderPlacementService")
+class OrderPlacementServiceTest {
+
+    @Mock
+    private InventoryRepository inventoryRepository;
+
+    @Mock
+    private PaymentGateway paymentGateway;
+
+    @Mock
+    private OrderRepository orderRepository;
+
+    @InjectMocks
+    private OrderPlacementService orderPlacementService;
+
+    private Order validOrder;
+    private Product product;
+
+    @BeforeEach
+    void setUp() {
+        // Tạo sản phẩm
+        product = new Product();
+        product.setId("P001");
+        product.setName("Sản phẩm A");
+        product.setStock(10);
+
+        // Tạo order
+        OrderItem item = new OrderItem();
+        item.setProductId("P001");
+        item.setQuantity(2);
+
+        validOrder = new Order();
+        validOrder.setCustomerId("C001");
+        validOrder.setItems(Arrays.asList(item));
+        validOrder.setTotalAmount(new BigDecimal("200000"));
+    }
+
+    @Test
+    @DisplayName("TC01: Đặt hàng thành công")
+    void placeOrder_ValidOrder_Success() {
+        when(inventoryRepository.findById("P001")).thenReturn(Optional.of(product));
+        when(paymentGateway.charge("C001", new BigDecimal("200000")))
+            .thenReturn("TXN123");
+        when(orderRepository.save(any(Order.class))).thenReturn(validOrder);
+
+        OrderPlacementResult result = orderPlacementService.placeOrder(validOrder);
+
+        assertTrue(result.isSuccess());
+        assertNotNull(result.getOrderId());
+        assertEquals("TXN123", result.getTransactionId());
+        verify(inventoryRepository, times(1)).save(product);
+        verify(orderRepository, times(1)).save(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("TC02: Thanh toán thất bại - Rollback kho")
+    void placeOrder_PaymentFails_RollbackInventory() {
+        when(inventoryRepository.findById("P001")).thenReturn(Optional.of(product));
+        when(paymentGateway.charge("C001", new BigDecimal("200000")))
+            .thenThrow(new RuntimeException("Lỗi thanh toán"));
+
+        OrderPlacementResult result = orderPlacementService.placeOrder(validOrder);
+
+        assertFalse(result.isSuccess());
+        verify(inventoryRepository, times(0)).save(any(Product.class));
+        verify(orderRepository, times(0)).save(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("TC03: Sản phẩm hết hàng")
+    void placeOrder_OutOfStock_ThrowsException() {
+        product.setStock(1);
+        when(inventoryRepository.findById("P001")).thenReturn(Optional.of(product));
+
+        OrderPlacementResult result = orderPlacementService.placeOrder(validOrder);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("hết hàng"));
+        verify(inventoryRepository, times(0)).save(any(Product.class));
+        verify(orderRepository, times(0)).save(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("TC04: Sản phẩm không tồn tại")
+    void placeOrder_ProductNotFound_ThrowsException() {
+        when(inventoryRepository.findById("P001")).thenReturn(Optional.empty());
+
+        OrderPlacementResult result = orderPlacementService.placeOrder(validOrder);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("Không tìm thấy sản phẩm"));
+        verify(orderRepository, times(0)).save(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("TC05: Order null")
+    void placeOrder_OrderIsNull_ThrowsException() {
+        OrderPlacementResult result = orderPlacementService.placeOrder(null);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("Order không được null"));
+        verify(inventoryRepository, never()).findById(anyString());
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
+    @DisplayName("TC06: Order không có sản phẩm")
+    void placeOrder_OrderHasNoItems_ThrowsException() {
+        validOrder.setItems(null);
+        OrderPlacementResult result = orderPlacementService.placeOrder(validOrder);
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("ít nhất 1 sản phẩm"));
+        verify(inventoryRepository, never()).findById(anyString());
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+}

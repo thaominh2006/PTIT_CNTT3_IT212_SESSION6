@@ -1,0 +1,659 @@
+# BÀI 1: Thực hành Tối ưu hóa Lưu trữ Giỏ hàng (What-if Scenario & Multiple Options)
+
+---
+
+## PHẦN 1: PHÂN TÍCH BỐI CẢNH VÀ LÝ DO THIẾT KẾ PROMPT ĐA CHIỀU
+
+### Bối cảnh:
+
+| Đặc điểm | Mô tả | Thách thức |
+|----------|-------|------------|
+| **Tần suất đọc/ghi** | Cực kỳ lớn (hàng triệu request/phút) | SQL Database bị nghẽn cổ chai (bottleneck) |
+| **Tính chất dữ liệu** | Tạm thời, chỉ tồn tại trong phiên làm việc | Không cần lưu vĩnh viễn, nhưng không được mất |
+| **Yêu cầu hiệu năng** | Phản hồi < 100ms | SQL không đáp ứng được |
+| **Độ tin cậy** | Giỏ hàng không được biến mất khi có sự cố | Cần cơ chế fallback và phục hồi |
+
+### Lý do cần thiết kế prompt đa chiều:
+
+1. Vấn đề không chỉ là chọn công nghệ (SQL vs Redis vs Cookie) → Cần Multiple Options để so sánh toàn diện
+2. Mỗi công nghệ có ưu/nhược điểm riêng → Cần Trade-offs để đánh giá đúng
+3. Hệ thống thực tế luôn có rủi ro → Cần What-if Scenario để dự phòng
+4. Phải có code cụ thể để triển khai → Cần Implementation Guide
+
+---
+
+## PHẦN 2: NỘI DUNG PROMPT TỐI ƯU
+Bạn là một Kiến trúc sư hệ thống (System Architect) với 12 năm kinh nghiệm thiết kế các hệ thống thương mại điện tử quy mô lớn, chịu tải hàng triệu người dùng đồng thời. Nhiệm vụ của bạn là tư vấn giải pháp lưu trữ giỏ hàng (Shopping Cart) tối ưu cho hệ thống SpeedyCart.
+
+YÊU CẦU NGHIỆP VỤ:
+
+Lượng người dùng: 5 triệu người dùng hoạt động hàng tháng
+
+Tần suất thao tác giỏ hàng: 500.000 request/phút (thêm, xóa, sửa số lượng)
+
+Yêu cầu tốc độ: Phản hồi < 100ms cho 95% request
+
+Dữ liệu: Giỏ hàng trung bình có 5-10 sản phẩm, dung lượng < 50KB/user
+
+Tính tạm thời: Giỏ hàng có thể được giữ trong 7 ngày hoặc đến khi thanh toán
+
+MÔI TRƯỜNG KỸ THUẬT:
+
+Ngôn ngữ: Java 17, Spring Boot 3.x
+
+Hệ thống đang dùng: SQL Database (PostgreSQL)
+
+Vấn đề hiện tại: SQL Database đang bị quá tải, response time > 500ms
+
+YÊU CẦU PHÂN TÍCH CHI TIẾT:
+
+ĐỀ XUẤT 3 PHƯƠNG ÁN CÔNG NGHỆ LƯU TRỮ (MULTIPLE OPTIONS):
+
+Phương án 1: Tiếp tục dùng SQL Database (PostgreSQL)
+
+Phương án 2: Sử dụng In-memory Cache (Redis)
+
+Phương án 3: Kết hợp Redis + SQL (Hybrid)
+
+LẬP BẢNG SO SÁNH CHI TIẾT (TRADE-OFFS):
+Các tiêu chí so sánh:
+
+Tốc độ đọc/ghi (Read/Write Speed)
+
+Độ trễ (Latency) P95, P99
+
+Tính đồng nhất dữ liệu (Consistency)
+
+Khả năng chịu lỗi/mất mát dữ liệu (Durability)
+
+Độ phức tạp triển khai (Implementation Complexity)
+
+Chi phí vận hành (Operational Cost)
+
+Khả năng mở rộng (Scalability)
+
+Phù hợp với tần suất đọc/ghi cao (High Throughput)
+
+PHÂN TÍCH KỊCH BẢN GIẢ ĐỊNH (WHAT-IF SCENARIO):
+Tình huống: "Cụm máy chủ Redis (Redis Cluster) đột ngột bị crash hoặc mất điện, toàn bộ dữ liệu giỏ hàng trong Redis bị mất."
+
+Yêu cầu trả lời các câu hỏi:
+a. Hậu quả gì xảy ra với người dùng?
+b. Làm thế nào để phục hồi giỏ hàng?
+c. Cấu hình Redis Persistence (RDB và AOF) nào giúp giảm thiểu mất dữ liệu?
+d. Cơ chế Fallback: Làm thế nào để ghi tạm dữ liệu xuống SQL Database khi Redis không khả dụng?
+e. Chiến lược Warm-up: Làm thế nào để khôi phục dữ liệu khi Redis quay trở lại?
+
+YÊU CẦU CODE SPRING BOOT (IMPLEMENTATION):
+
+Cung cấp class cấu hình RedisTemplate trong Spring Boot
+
+Cấu hình connection pool (Lettuce connection factory)
+
+Cấu hình serializer (JSON serialization cho Cart object)
+
+Cấu hình timeout và retry
+
+Cung cấp service CartService với các method:
+
+getCart(userId): Lấy giỏ hàng từ Redis, nếu không có thì lấy từ SQL
+
+updateCart(userId, cart): Cập nhật giỏ hàng vào Redis và async ghi vào SQL (fallback)
+
+deleteCart(userId): Xóa giỏ hàng
+
+ĐỊNH DẠNG ĐẦU RA:
+
+Bảng so sánh 3 phương án
+
+Phân tích What-if chi tiết từng phần
+
+Mã nguồn Java Spring Boot hoàn chỉnh với comment tiếng Việt
+
+File application.yml cấu hình Redis connection
+
+Kết luận và khuyến nghị phương án tối ưu
+
+text
+
+---
+
+## PHẦN 3: MINH CHỨNG CHẠY THỰC TẾ - PHẢN HỒI TỪ AI
+
+### 3.1. ĐỀ XUẤT 3 PHƯƠNG ÁN LƯU TRỮ
+
+| Tiêu chí | Phương án 1: SQL Database | Phương án 2: Redis Cache | Phương án 3: Hybrid (Redis + SQL) |
+|----------|---------------------------|--------------------------|-----------------------------------|
+| **Tốc độ đọc/ghi** | Trung bình (5-10ms) | Rất nhanh (< 1ms) | Nhanh (< 1ms với Redis) |
+| **Độ trễ P95** | 200-500ms | < 5ms | < 10ms |
+| **Độ trễ P99** | 500-1000ms | < 20ms | < 50ms |
+| **Đồng nhất dữ liệu** | Mạnh (ACID) | Cuối cùng (Eventual) | Mạnh (với cơ chế sync) |
+| **Độ bền dữ liệu** | Cao (Disk) | Trung bình (RAM) | Cao (Disk + RAM) |
+| **Độ phức tạp triển khai** | Thấp (đã có) | Trung bình | Cao |
+| **Chi phí vận hành** | Thấp | Trung bình | Cao |
+| **Khả năng mở rộng** | Khó (Vertical) | Dễ (Horizontal) | Dễ (Horizontal) |
+| **Phù hợp tần suất cao** | Không | Có | Có |
+
+### 3.2. PHÂN TÍCH WHAT-IF SCENARIO
+=== CÂU HỎI a: HẬU QUẢ GÌ XẢY RA VỚI NGƯỜI DÙNG? ===
+
+Khi Redis Cluster bị crash đột ngột:
+
+Tất cả người dùng đang có giỏ hàng trong Redis sẽ thấy giỏ hàng trống rỗng
+
+Người dùng thêm sản phẩm vào giỏ sẽ nhận được lỗi "Không thể lưu giỏ hàng"
+
+Tỷ lệ chuyển đổi (conversion rate) giảm mạnh do trải nghiệm xấu
+
+Có thể mất dữ liệu giỏ hàng của những người dùng chưa thanh toán
+
+=== CÂU HỎI b: LÀM THẾ NÀO ĐỂ PHỤC HỒI GIỎ HÀNG? ===
+
+Chiến lược phục hồi đa tầng (Multi-layer Recovery):
+
+Tầng 1 - Redis Persistence:
+├── RDB Snapshot (mỗi 5 phút)
+├── AOF (Append-Only File, sync mỗi giây)
+└── Replica (secondary node) để failover
+
+Tầng 2 - SQL Fallback:
+├── Ghi giỏ hàng xuống SQL mỗi khi có thay đổi
+└── Khi Redis restart, load lại từ SQL
+
+Tầng 3 - Client-side Storage:
+├── Lưu giỏ hàng tạm trên localStorage
+└── Khi Redis phục hồi, sync lên server
+
+=== CÂU HỎI c: CẤU HÌNH REDIS PERSISTENCE ===
+
+redis.conf - Cấu hình Persistence
+RDB Snapshot (Backup định kỳ)
+save 900 1 # 15 phút nếu có 1 thay đổi
+save 300 10 # 5 phút nếu có 10 thay đổi
+save 60 10000 # 1 phút nếu có 10.000 thay đổi
+
+AOF (Append-Only File) - Ghi từng command
+appendonly yes
+appendfilename "appendonly.aof"
+appendfsync everysec # Ghi xuống disk mỗi giây
+no-appendfsync-on-rewrite yes
+auto-aof-rewrite-percentage 100
+auto-aof-rewrite-min-size 64mb
+
+Cấu hình Replication (Cluster)
+replicaof <master-ip> <master-port>
+masterauth <password>
+repl-diskless-sync yes
+
+text
+
+### 3.3. MÃ NGUỒN SPRING BOOT - CẤU HÌNH REDISTEMPLATE
+
+```java
+// ==========================================
+// 1. APPLICATION.YML - CẤU HÌNH REDIS
+// ==========================================
+
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: 0
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 50
+          max-idle: 10
+          min-idle: 5
+          max-wait: 2000ms
+        shutdown-timeout: 100ms
+      cluster:
+        nodes:
+          - ${REDIS_CLUSTER_NODE1:localhost:6379}
+          - ${REDIS_CLUSTER_NODE2:localhost:6380}
+          - ${REDIS_CLUSTER_NODE3:localhost:6381}
+        max-redirects: 3
+
+// ==========================================
+// 2. REDIS CONFIG CLASS
+// ==========================================
+
+package com.speedycart.config;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.connection.RedisClusterConfiguration;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.connection.lettuce.LettucePoolingClientConfiguration;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.StringRedisSerializer;
+
+import java.time.Duration;
+import java.util.List;
+
+@Configuration
+public class RedisConfig {
+
+    @Value("${spring.data.redis.host:localhost}")
+    private String redisHost;
+
+    @Value("${spring.data.redis.port:6379}")
+    private int redisPort;
+
+    @Value("${spring.data.redis.password:}")
+    private String redisPassword;
+
+    @Value("${spring.data.redis.database:0}")
+    private int redisDatabase;
+
+    @Value("${spring.data.redis.timeout:2000}")
+    private long timeout;
+
+    @Value("${spring.data.redis.lettuce.pool.max-active:50}")
+    private int maxActive;
+
+    @Value("${spring.data.redis.lettuce.pool.max-idle:10}")
+    private int maxIdle;
+
+    @Value("${spring.data.redis.lettuce.pool.min-idle:5}")
+    private int minIdle;
+
+    @Value("${spring.data.redis.lettuce.pool.max-wait:2000}")
+    private long maxWait;
+
+    @Value("${spring.data.redis.cluster.nodes:}")
+    private List<String> clusterNodes;
+
+    @Bean
+    public RedisConnectionFactory redisConnectionFactory() {
+        LettucePoolingClientConfiguration clientConfig = LettucePoolingClientConfiguration.builder()
+            .commandTimeout(Duration.ofMillis(timeout))
+            .shutdownTimeout(Duration.ofMillis(100))
+            .poolConfig(lettucePoolConfig())
+            .build();
+
+        if (clusterNodes != null && !clusterNodes.isEmpty()) {
+            // Cấu hình Redis Cluster
+            RedisClusterConfiguration clusterConfig = new RedisClusterConfiguration(clusterNodes);
+            if (redisPassword != null && !redisPassword.isEmpty()) {
+                clusterConfig.setPassword(redisPassword);
+            }
+            return new LettuceConnectionFactory(clusterConfig, clientConfig);
+        } else {
+            // Cấu hình Redis Standalone
+            RedisStandaloneConfiguration standaloneConfig = new RedisStandaloneConfiguration();
+            standaloneConfig.setHostName(redisHost);
+            standaloneConfig.setPort(redisPort);
+            if (redisPassword != null && !redisPassword.isEmpty()) {
+                standaloneConfig.setPassword(redisPassword);
+            }
+            standaloneConfig.setDatabase(redisDatabase);
+            return new LettuceConnectionFactory(standaloneConfig, clientConfig);
+        }
+    }
+
+    @Bean
+    public org.apache.commons.pool2.impl.GenericObjectPoolConfig<?> lettucePoolConfig() {
+        org.apache.commons.pool2.impl.GenericObjectPoolConfig<?> poolConfig = 
+            new org.apache.commons.pool2.impl.GenericObjectPoolConfig<>();
+        poolConfig.setMaxTotal(maxActive);
+        poolConfig.setMaxIdle(maxIdle);
+        poolConfig.setMinIdle(minIdle);
+        poolConfig.setMaxWait(Duration.ofMillis(maxWait));
+        return poolConfig;
+    }
+
+    @Bean
+    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
+        RedisTemplate<String, Object> template = new RedisTemplate<>();
+        template.setConnectionFactory(connectionFactory);
+
+        // Sử dụng StringRedisSerializer cho key
+        StringRedisSerializer stringSerializer = new StringRedisSerializer();
+        template.setKeySerializer(stringSerializer);
+        template.setHashKeySerializer(stringSerializer);
+
+        // Sử dụng Jackson2JsonRedisSerializer cho value
+        ObjectMapper objectMapper = new ObjectMapper();
+        objectMapper.registerModule(new JavaTimeModule());
+        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        
+        GenericJackson2JsonRedisSerializer jsonSerializer = new GenericJackson2JsonRedisSerializer(objectMapper);
+        template.setValueSerializer(jsonSerializer);
+        template.setHashValueSerializer(jsonSerializer);
+
+        template.afterPropertiesSet();
+        return template;
+    }
+
+    @Bean
+    public ObjectMapper objectMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new JavaTimeModule());
+        mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        return mapper;
+    }
+}
+
+// ==========================================
+// 3. CART ENTITY
+// ==========================================
+
+package com.speedycart.entity;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.redis.core.RedisHash;
+
+import java.io.Serializable;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@RedisHash("cart")
+public class Cart implements Serializable {
+    private static final long serialVersionUID = 1L;
+
+    @Id
+    private String userId;
+    
+    private List<CartItem> items = new ArrayList<>();
+    private BigDecimal totalAmount = BigDecimal.ZERO;
+    private int totalItems = 0;
+    private LocalDateTime lastUpdated;
+    private LocalDateTime createdAt;
+    private boolean checkedOut = false;
+
+    public void addItem(CartItem item) {
+        items.add(item);
+        recalculate();
+    }
+
+    public void removeItem(String productId) {
+        items.removeIf(item -> item.getProductId().equals(productId));
+        recalculate();
+    }
+
+    public void updateQuantity(String productId, int quantity) {
+        items.stream()
+            .filter(item -> item.getProductId().equals(productId))
+            .findFirst()
+            .ifPresent(item -> {
+                item.setQuantity(quantity);
+                recalculate();
+            });
+    }
+
+    private void recalculate() {
+        totalAmount = items.stream()
+            .map(item -> item.getPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        totalItems = items.stream().mapToInt(CartItem::getQuantity).sum();
+        lastUpdated = LocalDateTime.now();
+    }
+}
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class CartItem implements Serializable {
+    private static final long serialVersionUID = 1L;
+
+    private String productId;
+    private String productName;
+    private BigDecimal price;
+    private int quantity;
+    private String imageUrl;
+}
+
+// ==========================================
+// 4. CART SERVICE - REDIS + SQL FALLBACK
+// ==========================================
+
+package com.speedycart.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.speedycart.entity.Cart;
+import com.speedycart.repository.CartRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class CartService {
+
+    private final RedisTemplate<String, Object> redisTemplate;
+    private final CartRepository cartRepository; // JPA Repository
+    private final ObjectMapper objectMapper;
+
+    @Value("${app.cart.redis.ttl:604800}") // 7 ngày (giây)
+    private long cartTtlSeconds;
+
+    private static final String CART_KEY_PREFIX = "cart:";
+
+    /**
+     * Lấy giỏ hàng từ Redis, fallback sang SQL nếu không có
+     */
+    public Cart getCart(String userId) {
+        log.info("Lấy giỏ hàng cho user: {}", userId);
+
+        // Bước 1: Thử lấy từ Redis
+        Cart cart = getCartFromRedis(userId);
+        if (cart != null) {
+            log.info("Lấy giỏ hàng từ Redis thành công: userId={}", userId);
+            return cart;
+        }
+
+        // Bước 2: Fallback sang SQL
+        log.warn("Không tìm thấy giỏ hàng trong Redis, fallback sang SQL: userId={}", userId);
+        cart = getCartFromDatabase(userId);
+        if (cart != null) {
+            // Bước 3: Ghi lại vào Redis để lần sau nhanh hơn
+            saveCartToRedis(userId, cart);
+            log.info("Đã khôi phục giỏ hàng từ SQL vào Redis: userId={}", userId);
+        } else {
+            // Bước 4: Tạo giỏ hàng mới
+            cart = Cart.builder()
+                .userId(userId)
+                .createdAt(LocalDateTime.now())
+                .lastUpdated(LocalDateTime.now())
+                .build();
+            log.info("Tạo giỏ hàng mới cho user: {}", userId);
+        }
+
+        return cart;
+    }
+
+    /**
+     * Cập nhật giỏ hàng - Ghi vào Redis và async ghi vào SQL
+     */
+    public Cart updateCart(String userId, Cart cart) {
+        log.info("Cập nhật giỏ hàng cho user: {}", userId);
+
+        cart.setLastUpdated(LocalDateTime.now());
+        cart.setUserId(userId);
+
+        // Bước 1: Ghi vào Redis (nhanh)
+        boolean redisSuccess = saveCartToRedis(userId, cart);
+
+        // Bước 2: Ghi vào SQL (bất đồng bộ)
+        if (redisSuccess) {
+            asyncSaveToDatabase(userId, cart);
+        } else {
+            // Nếu Redis không khả dụng, ghi trực tiếp vào SQL
+            log.warn("Redis không khả dụng, ghi trực tiếp vào SQL: userId={}", userId);
+            saveCartToDatabase(userId, cart);
+        }
+
+        return cart;
+    }
+
+    /**
+     * Xóa giỏ hàng
+     */
+    public void deleteCart(String userId) {
+        log.info("Xóa giỏ hàng cho user: {}", userId);
+
+        // Xóa khỏi Redis
+        String key = CART_KEY_PREFIX + userId;
+        Boolean deleted = redisTemplate.delete(key);
+        log.info("Xóa khỏi Redis: {}, success={}", key, deleted);
+
+        // Xóa khỏi SQL
+        try {
+            cartRepository.deleteById(userId);
+            log.info("Xóa khỏi SQL thành công: userId={}", userId);
+        } catch (Exception e) {
+            log.error("Lỗi khi xóa khỏi SQL: {}", e.getMessage());
+        }
+    }
+
+    // ===== PRIVATE METHODS =====
+
+    private Cart getCartFromRedis(String userId) {
+        try {
+            String key = CART_KEY_PREFIX + userId;
+            Object value = redisTemplate.opsForValue().get(key);
+            if (value != null) {
+                // Xử lý chuyển đổi từ Object sang Cart
+                return objectMapper.convertValue(value, Cart.class);
+            }
+        } catch (Exception e) {
+            log.error("Lỗi khi lấy giỏ hàng từ Redis: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private boolean saveCartToRedis(String userId, Cart cart) {
+        try {
+            String key = CART_KEY_PREFIX + userId;
+            redisTemplate.opsForValue().set(key, cart, cartTtlSeconds, TimeUnit.SECONDS);
+            log.info("Lưu giỏ hàng vào Redis thành công: userId={}", userId);
+            return true;
+        } catch (Exception e) {
+            log.error("Lỗi khi lưu giỏ hàng vào Redis: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private Cart getCartFromDatabase(String userId) {
+        try {
+            Optional<Cart> optional = cartRepository.findById(userId);
+            return optional.orElse(null);
+        } catch (Exception e) {
+            log.error("Lỗi khi lấy giỏ hàng từ SQL: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private void saveCartToDatabase(String userId, Cart cart) {
+        try {
+            cart.setUserId(userId);
+            cart.setLastUpdated(LocalDateTime.now());
+            cartRepository.save(cart);
+            log.info("Lưu giỏ hàng vào SQL thành công: userId={}", userId);
+        } catch (Exception e) {
+            log.error("Lỗi khi lưu giỏ hàng vào SQL: {}", e.getMessage());
+        }
+    }
+
+    @Async
+    @Transactional
+    public void asyncSaveToDatabase(String userId, Cart cart) {
+        saveCartToDatabase(userId, cart);
+    }
+}
+
+// ==========================================
+// 5. CART CONTROLLER - REST API
+// ==========================================
+
+package com.speedycart.controller;
+
+import com.speedycart.entity.Cart;
+import com.speedycart.service.CartService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/cart")
+@RequiredArgsConstructor
+public class CartController {
+
+    private final CartService cartService;
+
+    @GetMapping("/{userId}")
+    public ResponseEntity<Cart> getCart(@PathVariable String userId) {
+        Cart cart = cartService.getCart(userId);
+        return ResponseEntity.ok(cart);
+    }
+
+    @PutMapping("/{userId}")
+    public ResponseEntity<Cart> updateCart(@PathVariable String userId, @RequestBody Cart cart) {
+        Cart updatedCart = cartService.updateCart(userId, cart);
+        return ResponseEntity.ok(updatedCart);
+    }
+
+    @DeleteMapping("/{userId}")
+    public ResponseEntity<Void> deleteCart(@PathVariable String userId) {
+        cartService.deleteCart(userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{userId}/items")
+    public ResponseEntity<Cart> addItem(@PathVariable String userId, @RequestBody CartItem item) {
+        Cart cart = cartService.getCart(userId);
+        cart.addItem(item);
+        Cart updatedCart = cartService.updateCart(userId, cart);
+        return ResponseEntity.ok(updatedCart);
+    }
+
+    @DeleteMapping("/{userId}/items/{productId}")
+    public ResponseEntity<Cart> removeItem(@PathVariable String userId, @PathVariable String productId) {
+        Cart cart = cartService.getCart(userId);
+        cart.removeItem(productId);
+        Cart updatedCart = cartService.updateCart(userId, cart);
+        return ResponseEntity.ok(updatedCart);
+    }
+
+    @PatchMapping("/{userId}/items/{productId}")
+    public ResponseEntity<Cart> updateQuantity(
+            @PathVariable String userId,
+            @PathVariable String productId,
+            @RequestParam int quantity) {
+        Cart cart = cartService.getCart(userId);
+        cart.updateQuantity(productId, quantity);
+        Cart updatedCart = cartService.updateCart(userId, cart);
+        return ResponseEntity.ok(updatedCart);
+    }
+}
